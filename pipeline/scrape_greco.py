@@ -43,6 +43,12 @@ GRECO_FILES = {
 
 ACTIVE_WINDOW = timedelta(days=1095)  # same 3-year window as active_elo
 
+# Greco1899 only supplies events after the legacy ufcscraper data ends
+# (UFC Fight Night: Sterling vs. Zalal, 2026-04-25). Older events it adds later
+# (e.g. UFC 1, added in its Dec 2026 refresh) are ignored, because ELO is
+# append-only and a 1993 fight loaded now would be rated from today's ELO.
+GRECO_START = date(2026, 4, 26)
+
 # Canonical divisions as ufcscraper stored them (longest first for matching)
 _DIVISIONS = sorted(
     [
@@ -251,7 +257,12 @@ def fetch(
     results["EVENT"] = results.EVENT.str.strip()
 
     today = date.today()
-    new_events = events[~events.event_id.isin(known) & (events.d <= today)].sort_values("d")
+    skipped_old = events[~events.event_id.isin(known) & (events.d < GRECO_START)]
+    for _, ev in skipped_old.iterrows():
+        log.warning("Ignoring %s (%s) — older than GRECO_START, not in the database", ev.EVENT, ev.d)
+    new_events = events[
+        ~events.event_id.isin(known) & (events.d >= GRECO_START) & (events.d <= today)
+    ].sort_values("d")
 
     event_rows, fight_rows, problems = [], [], []
     used_fighters: set[str] = set()

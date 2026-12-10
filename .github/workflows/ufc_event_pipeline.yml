@@ -82,7 +82,9 @@ jobs:
             echo "::warning::REVALIDATE_SECRET not set — site will update when its cache expires (up to 7 days)"
             exit 0
           fi
-          curl -fsS -X POST https://mma-elo.com/api/revalidate -H "x-revalidate-secret: $REVALIDATE_SECRET"
+          # A failed cache refresh shouldn't block tweet drafts — the data is already loaded.
+          curl -fsS -X POST https://mma-elo.com/api/revalidate -H "x-revalidate-secret: $REVALIDATE_SECRET" \
+            || echo "::warning::Cache refresh failed — check REVALIDATE_SECRET matches the one set in Vercel. The site will update when its cache expires (up to 7 days)."
 
   # ─────────────────────────────────────────────────────────────
   # JOB 2: Generate Tweet Drafts
