@@ -1,7 +1,10 @@
 -- ============================================================
 -- UFC ELO — Seed Data
 -- A handful of real fights to validate the schema.
--- Paste into the Supabase SQL editor and run.
+--
+-- LOCAL OR THROWAWAY DATABASES ONLY. Do not run this on the production project:
+-- these fighters duplicate the real UFCStats rows and take their URLs. If it
+-- has been run there, migration 013_remove_seed_fighters.sql cleans it up.
 --
 -- Covers:
 --   - Two weight classes (heavyweight, light heavyweight)

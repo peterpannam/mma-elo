@@ -36,7 +36,7 @@ app/                  Next.js App Router pages and layouts
 lib/supabase.ts       Supabase client (anon key, read-only)
 supabase/
   schema.sql          Full database schema — run once on a new project
-  seed.sql            Sample data for local validation
+  seed.sql            Sample data for local validation — never run on production
 ```
 
 ## ELO pipeline
