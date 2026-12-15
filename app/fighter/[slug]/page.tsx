@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
 import Link from 'next/link'
 import { getFighterBySlug, getFighterCurrentElos, getFighterHistory, getFighterP4P } from '@/lib/queries'
 import { Kicker, Delta, MethodBadge, WEIGHT_CLASS_ABBR, FormDots, HairlineRule } from '@/components/almanac/Atoms'
@@ -28,6 +28,18 @@ export async function generateMetadata({
   const fighter = await getFighterBySlug(slug)
   if (!fighter) return { title: 'Fighter Not Found' }
   const title = fighter.name
+
+  // UFCStats lists fighters who never fought in the UFC. Their profile has no
+  // rating, chart or fight log, so keep it reachable but out of search indexes.
+  const history = await getFighterHistory(fighter.id)
+  if (history.length === 0) {
+    return {
+      title,
+      description: `${fighter.name} has no UFC fights on record.`,
+      robots: { index: false, follow: true },
+    }
+  }
+
   const description = `${fighter.name} UFC ELO rating, career fight log, and historical ELO chart.`
   return {
     title,
@@ -46,7 +58,13 @@ export default async function FighterProfilePage({
   const { slug } = await params
 
   const fighter = await getFighterBySlug(slug)
-  if (!fighter) notFound()
+  if (!fighter) {
+    // Migration 013 moved some fighters from "name-2" to "name". Send old links
+    // to the unsuffixed profile if there is one.
+    const base = slug.match(/^(.+)-\d+$/)?.[1]
+    if (base && (await getFighterBySlug(base))) permanentRedirect(`/fighter/${base}`)
+    notFound()
+  }
 
   const [currentElos, history, p4p] = await Promise.all([
     getFighterCurrentElos(fighter.id),
@@ -133,10 +151,12 @@ export default async function FighterProfilePage({
 
   return (
     <div>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+      {history.length > 0 && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+      )}
       <div className="mb-8">
         <Kicker>Fighter Profile</Kicker>
         <h1
@@ -212,6 +232,11 @@ export default async function FighterProfilePage({
         <p className="font-mono text-[10px] tracking-widest uppercase text-muted">
           Fight Log ({history.length} fights)
         </p>
+        {history.length === 0 && (
+          <p className="font-mono text-xs text-muted">
+            No UFC fights on record, so there is no ELO rating for this fighter.
+          </p>
+        )}
         {Object.entries(byWc)
           .sort(([, a], [, b]) => {
             const latestA = Math.max(...a.map(e => new Date(e.date).getTime()))

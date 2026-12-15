@@ -82,6 +82,34 @@ export async function getAllFighters(): Promise<Pick<Fighter, 'id' | 'name' | 's
   return data as Pick<Fighter, 'id' | 'name' | 'slug'>[]
 }
 
+// One row per fighter with at least one rated UFC fight. The fighters table also
+// holds ~1,800 people UFCStats lists who never fought in the UFC; their profile
+// pages are empty, so they are left out of the sitemap.
+export async function getFightersWithFights(): Promise<{ slug: string; last_fight: string }[]> {
+  // Supabase caps every response at 1000 rows whatever .limit() says, so paginate.
+  const PAGE = 1000
+  const all: { slug: string; last_fight: string }[] = []
+  let from = 0
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('current_p4p')
+      .select('fighter_slug, date')
+      .order('fighter_id')
+      .range(from, from + PAGE - 1)
+
+    if (error) throw error
+    if (!data || data.length === 0) break
+    for (const row of data as { fighter_slug: string; date: string }[]) {
+      all.push({ slug: row.fighter_slug, last_fight: row.date })
+    }
+    if (data.length < PAGE) break
+    from += PAGE
+  }
+
+  return all
+}
+
 export async function getFighterP4P(id: string): Promise<CurrentP4P | null> {
   const { data, error } = await supabase
     .from('current_p4p')
@@ -99,9 +127,11 @@ export async function getFighterBySlug(slugOrId: string): Promise<Fighter | null
     .from('fighters')
     .select('id, name, slug, nationality, date_of_birth, height_cm, reach_cm, stance')
     .eq(isUUID ? 'id' : 'slug', slugOrId)
-    .single()
-  if (error) return null
-  return data as Fighter
+    .maybeSingle()
+  // Throw on a failed query: returning null here would cache a 404 (or a
+  // redirect) for a real fighter for up to 7 days.
+  if (error) throw error
+  return data as Fighter | null
 }
 
 export async function getFighterCurrentElos(fighterId: string): Promise<CurrentElo[]> {
