@@ -1,0 +1,70 @@
+# .github/workflows/search_report.yml
+# =============================================================
+# MMA ELO — Weekly Google Search report
+# =============================================================
+# Emails a summary of Search Console data: what people search for, and
+# which pages are close to page one. See "Search report" in README.md for setup.
+#
+# Until GSC_SERVICE_ACCOUNT_JSON is added, the job does nothing and passes.
+# =============================================================
+
+name: Search Report
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Days to report on (compared with the same number before)"
+        required: false
+        type: number
+        default: 28
+
+  # Wednesday 21:17 UTC (Thursday morning in Brisbane), once the weekend's
+  # searches after a Saturday event are final.
+  schedule:
+    - cron: "17 21 * * 3"
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Email Search Report
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check setup
+        id: setup
+        env:
+          KEY: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice::GSC_SERVICE_ACCOUNT_JSON is not set, so there is nothing to report. See README.md."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repo
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        if: steps.setup.outputs.ready == 'true'
+        run: pip install "google-auth>=2.30,<3" "requests>=2.31,<3"
+
+      - name: Build and email the report
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
+          GSC_SITE_URL: ${{ vars.GSC_SITE_URL }}
+          NOTIFY_EMAIL_TO: ${{ secrets.NOTIFY_EMAIL_TO }}
+          NOTIFY_EMAIL_FROM: ${{ secrets.NOTIFY_EMAIL_FROM }}
+          NOTIFY_EMAIL_PASSWORD: ${{ secrets.NOTIFY_EMAIL_PASSWORD }}
+          DAYS: ${{ inputs.days || 28 }}
+        run: python seo/search_report.py --days "$DAYS"

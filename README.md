@@ -45,6 +45,22 @@ The Python pipeline lives in `pipeline/` (not yet committed). It scrapes fight r
 
 Fighter ELO carries over when they change weight class — it is never reset.
 
+## Fighter summaries
+
+`lib/fighterSummary.ts` writes the text on each fighter page and its meta description. Every sentence is calculated from the database, and is left out if the data can't support it.
+
+## Search report
+
+`.github/workflows/search_report.yml` emails a weekly Google Search report: what people search for, and which pages are close to page one. To turn it on:
+
+1. In [Google Cloud](https://console.cloud.google.com), create a project and enable the **Google Search Console API**.
+2. Create a service account in that project (it needs no roles) and add a JSON key to it.
+3. In Search Console, go to **Settings > Users and permissions** and add the service account's email address with **Restricted** access.
+4. In GitHub, go to **Settings > Secrets and variables > Actions** and add a secret called `GSC_SERVICE_ACCOUNT_JSON` containing the whole key file. Then delete the downloaded file.
+5. Run the **Search Report** workflow to check the email arrives.
+
+It reuses the `NOTIFY_EMAIL_*` secrets from the tweet emails.
+
 ## Key commands
 
 ```bash
