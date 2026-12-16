@@ -41,6 +41,20 @@ export interface FighterSummary {
   metaDescription: string
 }
 
+// The database has every UFC event except UFC 1 (the pipeline skips it, because
+// adding it now would rate 1993 fights from today's ratings). These fighters were
+// on that card and fought again later, so their stored history is incomplete and
+// must not be used to state a record, a debut or an only fight. If UFC 1 is ever
+// loaded, the check below sees it and the full summary comes back by itself.
+const UFC_1_DATE = '1993-11-12'
+const UFC_1_FIGHTERS = new Set([
+  'royce-gracie', 'ken-shamrock', 'patrick-smith', 'jason-delucia', 'kevin-rosier', 'trent-jenkins',
+  'zane-frazier',
+])
+
+const missingUfc1 = (fighter: Fighter, bouts: Bout[]) =>
+  UFC_1_FIGHTERS.has(fighter.slug) && !bouts.some(b => b.date === UFC_1_DATE)
+
 // Not real divisions, so a rating in them says little about the fighter.
 const NON_DIVISIONS = new Set(['Catch Weight', 'Open Weight', 'Unknown'])
 
@@ -217,22 +231,24 @@ function streakSentence(bouts: Bout[], v: Voice): string | null {
   return `${capitalise(v.subject)} has ${last.result === 'win' ? 'won' : 'lost'} ${v.possessive} last ${word(length)} UFC fights.`
 }
 
-function timelineSentences(bouts: Bout[], v: Voice): string[] {
+function timelineSentences(bouts: Bout[], v: Voice, complete: boolean): string[] {
   const first = bouts[0]
   const last = bouts[bouts.length - 1]
 
-  if (bouts.length === 1) {
+  if (complete && bouts.length === 1) {
     return [`${capitalise(v.possessive)} only UFC fight on record was ${venue(first)}, where ${v.subject} ${boutPast(first)}.`]
   }
 
   const sentences: string[] = []
-  const debutNight = bouts.filter(b => b.date === first.date).length
-  sentences.push(
-    debutNight === 1
-      ? `${capitalise(v.possessive)} UFC debut was ${venue(first)}, where ${v.subject} ${boutPast(first)}.`
-      : `${capitalise(v.possessive)} UFC debut was ${venue(first)}, where ${v.subject} fought ${timesInOneNight(debutNight)}.`,
-  )
-  if (last.date === first.date) return sentences
+  if (complete) {
+    const debutNight = bouts.filter(b => b.date === first.date).length
+    sentences.push(
+      debutNight === 1
+        ? `${capitalise(v.possessive)} UFC debut was ${venue(first)}, where ${v.subject} ${boutPast(first)}.`
+        : `${capitalise(v.possessive)} UFC debut was ${venue(first)}, where ${v.subject} fought ${timesInOneNight(debutNight)}.`,
+    )
+    if (last.date === first.date) return sentences
+  }
 
   const lastNight = bouts.filter(b => b.date === last.date).length
   sentences.push(
@@ -319,7 +335,8 @@ function buildMeta(
   const current = division ? currentElos.find(e => e.weight_class === division) : undefined
   const sameNight = bouts.filter(b => b.date === last.date).length > 1
 
-  let out = `${name} UFC record: ${recordString(bouts)}.`
+  const complete = !missingUfc1(fighter, bouts)
+  let out = complete ? `${name} UFC record: ${recordString(bouts)}.` : `${name} UFC fight log and stats.`
   const add = (s: string | null) => {
     if (s && out.length + 1 + s.length <= 155) out += ` ${s}`
   }
@@ -331,7 +348,7 @@ function buildMeta(
   if (fighter.height_cm && fighter.reach_cm) {
     add(`Height ${formatHeight(fighter.height_cm)}, reach ${formatReach(fighter.reach_cm)}.`)
   }
-  add('Full fight history and rating chart.')
+  if (complete) add('Full UFC fight history and rating chart.')
   return out
 }
 
@@ -347,8 +364,12 @@ export function buildFighterSummary(
   const name = fighter.name.trim()
   const v = voiceFor(name, bouts)
   const physical = physicalSentence(fighter, v)
+  const complete = !missingUfc1(fighter, bouts)
+  const opening = complete
+    ? recordSentences(bouts, v)
+    : [`${name} fought at UFC 1: The Beginning on ${formatDate(UFC_1_DATE)}, which is not yet included in the ratings or fight log here.`]
   const paragraphs = [
-    [...recordSentences(bouts, v), ...timelineSentences(bouts, v)].join(' '),
+    [...opening, ...timelineSentences(bouts, v, complete)].join(' '),
     [...ratingSentences(bouts, currentElos, rank, v), ...(physical ? [physical] : [])].join(' '),
   ]
     .filter(Boolean)
