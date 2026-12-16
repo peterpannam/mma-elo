@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { notFound, permanentRedirect } from 'next/navigation'
 import Link from 'next/link'
-import { getFighterBySlug, getFighterCurrentElos, getFighterHistory, getFighterP4P } from '@/lib/queries'
+import { getActiveDivisionRank, getFighterBySlug, getFighterCurrentElos, getFighterHistory, getFighterP4P } from '@/lib/queries'
+import { buildFighterSummary, currentDivision } from '@/lib/fighterSummary'
 import { Kicker, Delta, MethodBadge, WEIGHT_CLASS_ABBR, FormDots, HairlineRule } from '@/components/almanac/Atoms'
 import LineChart from '@/components/almanac/LineChart'
 import type { ChartSeries } from '@/components/almanac/LineChart'
@@ -27,20 +28,22 @@ export async function generateMetadata({
   const { slug } = await params
   const fighter = await getFighterBySlug(slug)
   if (!fighter) return { title: 'Fighter Not Found' }
-  const title = fighter.name
 
   // UFCStats lists fighters who never fought in the UFC. Their profile has no
   // rating, chart or fight log, so keep it reachable but out of search indexes.
   const history = await getFighterHistory(fighter.id)
   if (history.length === 0) {
     return {
-      title,
+      title: fighter.name,
       description: `${fighter.name} has no UFC fights on record.`,
       robots: { index: false, follow: true },
     }
   }
 
-  const description = `${fighter.name} UFC ELO rating, career fight log, and historical ELO chart.`
+  const title = `${fighter.name} UFC Record, Stats & ELO Rating`
+  const summary = buildFighterSummary(fighter, history, await getFighterCurrentElos(fighter.id))
+  const description =
+    summary?.metaDescription ?? `${fighter.name} UFC ELO rating, career fight log, and historical ELO chart.`
   return {
     title,
     description,
@@ -71,6 +74,15 @@ export default async function FighterProfilePage({
     getFighterHistory(fighter.id),
     getFighterP4P(fighter.id),
   ])
+
+  const division = currentDivision(history, fighter.id)
+  const rank = division ? await getActiveDivisionRank(fighter.id, division) : null
+  const summary = buildFighterSummary(
+    fighter,
+    history,
+    currentElos,
+    division && rank ? { weightClass: division, rank } : null,
+  )
 
   // Build chart series: one line per weight class
   const byWc: Record<string, typeof history> = {}
@@ -219,9 +231,22 @@ export default async function FighterProfilePage({
 
       <HairlineRule className="mb-8" />
 
+      {summary && (
+        <section className="mb-10 max-w-2xl">
+          <h2 className="font-mono text-[10px] tracking-widest uppercase text-muted mb-3">
+            {fighter.name} UFC record and stats
+          </h2>
+          {summary.paragraphs.map(text => (
+            <p key={text} className="font-sans text-sm text-ink leading-relaxed mb-3">
+              {text}
+            </p>
+          ))}
+        </section>
+      )}
+
       {chartSeries.length > 0 && (
         <div className="mb-10">
-          <p className="font-mono text-[10px] tracking-widest uppercase text-muted mb-3">ELO History</p>
+          <h2 className="font-mono text-[10px] tracking-widest uppercase text-muted mb-3">ELO History</h2>
           <LineChart series={chartSeries} height={280} />
         </div>
       )}
@@ -229,9 +254,9 @@ export default async function FighterProfilePage({
       <HairlineRule className="mb-8" />
 
       <div className="space-y-10">
-        <p className="font-mono text-[10px] tracking-widest uppercase text-muted">
+        <h2 className="font-mono text-[10px] tracking-widest uppercase text-muted">
           Fight Log ({history.length} fights)
-        </p>
+        </h2>
         {history.length === 0 && (
           <p className="font-mono text-xs text-muted">
             No UFC fights on record, so there is no ELO rating for this fighter.

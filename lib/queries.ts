@@ -144,6 +144,21 @@ export async function getFighterCurrentElos(fighterId: string): Promise<CurrentE
   return data as CurrentElo[]
 }
 
+// Where a fighter sits on the active leaderboard for a division. Every profile in
+// the division runs this same query, so it costs one cache entry per division
+// rather than one per fighter.
+export async function getActiveDivisionRank(fighterId: string, weightClass: string): Promise<number | null> {
+  const { data, error } = await supabase
+    .from('active_elo')
+    .select('fighter_id, elo')
+    .eq('weight_class', weightClass)
+    .order('elo', { ascending: false })
+  if (error) throw error
+  const rows = data as Pick<CurrentElo, 'fighter_id' | 'elo'>[]
+  const mine = rows.find(r => r.fighter_id === fighterId)
+  return mine ? rows.filter(r => r.elo > mine.elo).length + 1 : null
+}
+
 export async function getFighterHistory(fighterId: string): Promise<EloHistoryWithFight[]> {
   const { data, error } = await supabase
     .from('elo_history')

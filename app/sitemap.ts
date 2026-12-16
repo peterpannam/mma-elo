@@ -1,6 +1,11 @@
 import type { MetadataRoute } from 'next'
 import { getFightersWithFights } from '@/lib/queries'
 
+// Vercel serves a prerendered sitemap as a plain file that only changes on the
+// next deploy; /api/revalidate doesn't reach it. Build it per request instead, so
+// new fighters and dates show up after each weekly pipeline run.
+export const dynamic = 'force-dynamic'
+
 const BASE = 'https://mma-elo.com'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
